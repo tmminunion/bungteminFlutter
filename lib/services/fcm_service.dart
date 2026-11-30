@@ -211,11 +211,32 @@ class FcmService {
   static const _kTokenPrefKey = 'bt_fcm_token';
   static const _kHistoryPrefKey = 'bt_push_history';
 
+  /// Konfigurasi resmi Web App Firebase `bungtemin-online` untuk Web Push FCM.
+  static const FirebaseOptions webFirebaseOptions = FirebaseOptions(
+    apiKey: 'AIzaSyDsIMTlPnDtlR1Hk33-H7PefFnZw2VRNKI',
+    authDomain: 'bungtemin-online.firebaseapp.com',
+    databaseURL:
+        'https://bungtemin-online-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'bungtemin-online',
+    storageBucket: 'bungtemin-online.appspot.com',
+    messagingSenderId: '46853481147',
+    appId: '1:46853481147:web:fa415c6ade0dc6f63ebf9e',
+  );
+
   static const AndroidNotificationChannel _defaultChannel =
       AndroidNotificationChannel(
     'chat_messages',
     'Chat Messages',
     description: 'Notifikasi berita, diskusi, agenda meeting, dan pesan Bungtemin',
+    importance: Importance.max,
+  );
+
+  /// Channel pendamping agar payload lama yang memakai `bungtemin_default` tetap tampil di background Android 8+.
+  static const AndroidNotificationChannel _legacyDefaultChannel =
+      AndroidNotificationChannel(
+    'bungtemin_default',
+    'Notifikasi Bungtemin',
+    description: 'Notifikasi undangan meeting, broadcast, dan informasi umum Bungtemin',
     importance: Importance.max,
   );
 
@@ -243,19 +264,24 @@ class FcmService {
     return pending;
   }
 
-  /// Inisialisasi Firebase Messaging & saluran notifikasi Android (`chat_messages`).
+  /// Inisialisasi Firebase Messaging & saluran notifikasi Android (`chat_messages` + `bungtemin_default`) serta Web Push.
   Future<void> init({String? initialNoreg}) async {
     _activeNoreg = initialNoreg?.trim().isEmpty ?? true ? null : initialNoreg?.trim();
-    if (_initialized || kIsWeb) return;
+    if (_initialized) return;
 
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        if (kIsWeb) {
+          await Firebase.initializeApp(options: webFirebaseOptions);
+        } else {
+          await Firebase.initializeApp();
+        }
       }
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
-      await _initLocalNotifications();
-      await _requestPermissions();
+      if (!kIsWeb) {
+        FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+        await _initLocalNotifications();
+        await _requestPermissions();
+      }
       await _configureMessagingListeners();
 
       _initialized = true;
@@ -293,6 +319,7 @@ class FcmService {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.createNotificationChannel(_defaultChannel);
+    await androidPlugin?.createNotificationChannel(_legacyDefaultChannel);
   }
 
   Future<void> _requestPermissions() async {
@@ -302,16 +329,18 @@ class FcmService {
       badge: true,
       sound: true,
     );
-    await messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    if (!kIsWeb) {
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-    await androidPlugin?.requestNotificationsPermission();
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      await androidPlugin?.requestNotificationsPermission();
+    }
   }
 
   Future<void> _configureMessagingListeners() async {
@@ -328,7 +357,9 @@ class FcmService {
       final payload = PushPayload.fromRemoteMessage(msg);
       await _saveToHistory(payload);
       _foregroundController.add(payload);
-      await _showForegroundNotification(msg, payload);
+      if (!kIsWeb) {
+        await _showForegroundNotification(msg, payload);
+      }
     });
 
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage msg) async {
@@ -339,6 +370,9 @@ class FcmService {
 
     messaging.onTokenRefresh.listen((newToken) async {
       await _persistAndPushToken(newToken, _activeNoreg);
+      if (kIsWeb) {
+        await _syncWebTopicsViaBtapi(newToken);
+      }
     });
   }
 
@@ -395,19 +429,35 @@ class FcmService {
   }
 
   /// Sinkronisasi token FCM ke NuDB (`firetoken/<noreg>`) dan subscribe topik.
-  Future<void> syncUser(String? noreg, {String? job}) async {
+  Future<void> syncUser(
+    String? noreg, {
+    String? job,
+    bool promptPermission = false,
+  }) async {
     final cleanNoreg = noreg?.trim();
     _activeNoreg = (cleanNoreg != null && cleanNoreg.isNotEmpty) ? cleanNoreg : null;
-    if (kIsWeb || !_initialized) return;
+    if (!_initialized) return;
 
     try {
+      final messaging = FirebaseMessaging.instance;
+      if (kIsWeb) {
+        if (promptPermission) {
+          await _requestPermissions();
+        }
+        final token = await messaging.getToken();
+        if (token != null && token.isNotEmpty) {
+          await _persistAndPushToken(token, _activeNoreg);
+          await _syncWebTopicsViaBtapi(token);
+        }
+        return;
+      }
+
       String? effectiveJob = job?.trim();
       if ((effectiveJob == null || effectiveJob.isEmpty) && _activeNoreg != null) {
         final prefs = await SharedPreferences.getInstance();
         effectiveJob = (prefs.getString('bt_job') ?? '').trim();
       }
 
-      final messaging = FirebaseMessaging.instance;
       final token = await messaging.getToken();
       if (token != null && token.isNotEmpty) {
         await _persistAndPushToken(token, _activeNoreg);
@@ -440,7 +490,29 @@ class FcmService {
   Future<void> clearUser(String? previousNoreg) async {
     _activeNoreg = null;
     final clean = previousNoreg?.trim() ?? '';
-    if (kIsWeb || !_initialized) return;
+    if (!_initialized) return;
+
+    if (kIsWeb) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final tok = (prefs.getString(_kTokenPrefKey) ?? '').trim();
+        if (tok.isNotEmpty) {
+          await http
+              .post(
+                Uri.parse('https://bungtemin.net/btapi/FcmWeb/unsubscribe'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...BtapiAuth.headers(),
+                },
+                body: jsonEncode({'token': tok}),
+              )
+              .timeout(const Duration(seconds: 10));
+        }
+      } catch (e) {
+        debugPrint('[FCM] clearUser web gagal: $e');
+      }
+      return;
+    }
 
     try {
       final messaging = FirebaseMessaging.instance;
@@ -558,6 +630,24 @@ class FcmService {
           .timeout(const Duration(seconds: 10));
     } catch (e) {
       debugPrint('[FCM] Inline reply gagal: $e');
+    }
+  }
+
+  Future<void> _syncWebTopicsViaBtapi(String token) async {
+    if (token.trim().isEmpty) return;
+    try {
+      await http
+          .post(
+            Uri.parse('https://bungtemin.net/btapi/FcmWeb/sync'),
+            headers: {
+              'Content-Type': 'application/json',
+              ...BtapiAuth.headers(),
+            },
+            body: jsonEncode({'token': token.trim()}),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (e) {
+      debugPrint('[FCM] _syncWebTopicsViaBtapi gagal: $e');
     }
   }
 

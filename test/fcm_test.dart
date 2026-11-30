@@ -35,5 +35,17 @@ void main() {
       expect(parsed.pageId, '123');
       expect(parsed.resolveTargetRoute(), '/tabfeed');
     });
+
+    test('resolveTargetRoute memetakan notifikasi meeting baru dengan benar', () {
+      const payload = PushPayload(
+        type: 'meeting',
+        pageId: '88',
+        url: '/meeting/88',
+        title: 'Undangan & Tiket: Meeting Pleno',
+        body: '28 Nov 2026 di Ruang Rapat PUK',
+      );
+      expect(payload.resolveTargetRoute(), '/meeting/88');
+      expect(FcmService.webFirebaseOptions.projectId, 'bungtemin-online');
+    });
   });
 }

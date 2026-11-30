@@ -940,6 +940,35 @@ jobs:
         run: |
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
+          cat <<'SWEOF' > build/web/firebase-messaging-sw.js
+          importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
+          importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
+
+          firebase.initializeApp({
+            apiKey: "AIzaSyDsIMTlPnDtlR1Hk33-H7PefFnZw2VRNKI",
+            authDomain: "bungtemin-online.firebaseapp.com",
+            databaseURL: "https://bungtemin-online-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "bungtemin-online",
+            storageBucket: "bungtemin-online.appspot.com",
+            messagingSenderId: "46853481147",
+            appId: "1:46853481147:web:fa415c6ade0dc6f63ebf9e",
+          });
+
+          const messaging = firebase.messaging();
+          self.addEventListener("install", () => self.skipWaiting());
+          self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+
+          messaging.onBackgroundMessage(function (payload) {
+            if (payload && payload.notification) return;
+            const d = (payload && payload.data) || {};
+            const title = d.title || "Bungtemin";
+            self.registration.showNotification(title, {
+              body: d.body || "",
+              icon: "https://bungtemin.net/assets/img/logo512.png",
+              data: d,
+            });
+          });
+          SWEOF
           printf '# Bungtemin Flutter Web Preview\n\nLive preview: https://tmminunion.github.io/bungtemin-preview/\nVersion: v%s\nCommit: `%s`\n' "${{ needs.build-flutter.outputs.version_name }}" "${GITHUB_SHA::7}" > build/web/README.md
 
       - name: Push Web Build to Public Preview Repo

@@ -149,7 +149,11 @@ class _BungteminFlutterAppState extends State<BungteminFlutterApp>
                       onAuthenticated: (s) {
                         setState(() => _session = s);
                         unawaited(
-                          FcmService.instance.syncUser(s.noreg, job: s.job),
+                          FcmService.instance.syncUser(
+                            s.noreg,
+                            job: s.job,
+                            promptPermission: true,
+                          ),
                         );
                       },
                       onLogout: _handleLogout,
