@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../core/screen_security.dart';
 import '../../core/session_store.dart';
 import '../../core/theme.dart';
 import '../../models/kta_member.dart';
@@ -195,6 +196,7 @@ class _KtaTabState extends State<KtaTab> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     _flipCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 580),
@@ -218,6 +220,7 @@ class _KtaTabState extends State<KtaTab> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     _flipCtrl.dispose();
     super.dispose();
   }

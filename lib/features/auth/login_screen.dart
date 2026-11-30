@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/screen_security.dart';
 import '../../core/session_store.dart';
 import '../../core/theme.dart';
 import '../../services/bungtemin_api.dart';
@@ -40,6 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     _ssoEnabled = widget.initialSsoEnabled ?? false;
     if (widget.initialSsoEnabled == null) {
       _loadSsoConfig();
@@ -138,6 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     _msCancelled = true;
     _noregCtrl.dispose();
     _secretCtrl.dispose();

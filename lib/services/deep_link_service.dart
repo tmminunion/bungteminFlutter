@@ -72,7 +72,12 @@ class DeepLinkService {
 
     if (segments.isEmpty) return '/home';
     final head = segments.first.toLowerCase();
-    final rest = segments.length > 1 ? segments.sublist(1).join('/') : '';
+    final safeSub = segments
+        .skip(1)
+        .map((s) => s.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), ''))
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final rest = safeSub.join('/');
 
     switch (head) {
       // Beranda & Kotak Masuk
@@ -192,7 +197,7 @@ class DeepLinkService {
         return '/tutorial';
 
       default:
-        return '/${segments.join('/')}';
+        return '/home';
     }
   }
 

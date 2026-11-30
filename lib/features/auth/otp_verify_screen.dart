@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/screen_security.dart';
 import '../../core/session_store.dart';
 import '../../core/theme.dart';
 import '../../services/bungtemin_api.dart';
@@ -36,6 +37,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenSecurity.enable();
     _infoText = widget.initialInfo;
     _otpFocus.addListener(_onFocusChange);
     _startCooldown();
@@ -52,6 +54,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
 
   @override
   void dispose() {
+    ScreenSecurity.disable();
     _cooldownTimer?.cancel();
     _otpFocus.removeListener(_onFocusChange);
     _otpCtrl.dispose();

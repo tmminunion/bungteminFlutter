@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_info.dart';
+import '../../core/net/btapi_auth.dart';
 import '../../core/theme.dart';
 
 /// Halaman Saran Aplikasi:
@@ -72,7 +73,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         '/btapi/Feedback/history',
         {'noreg': nr},
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 12));
+      final res = await http.get(uri, headers: BtapiAuth.headers()).timeout(const Duration(seconds: 12));
       if (!mounted) return;
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
@@ -113,7 +114,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       final res = await http
           .post(
             Uri.parse('https://bungtemin.net/btapi/Feedback/submit'),
-            headers: const {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', ...BtapiAuth.headers()},
             body: jsonEncode({
               'noreg': noreg,
               'nama': nama,

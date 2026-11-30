@@ -149,6 +149,8 @@ class SessionStore {
     await prefs.remove(_kDivisi);
     await prefs.remove(_kKtaCache);
     await prefs.remove(_kTrainingTicketsCache);
+    await prefs.remove(_kServerEncNoreg);
+    await prefs.remove(_kServerKeyVersion);
     // Bersihkan cache API SQLite agar data akun sebelumnya tidak terbawa.
     await ApiCacheStore.instance.clear();
   }
