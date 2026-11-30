@@ -100,7 +100,7 @@ class SessionStore {
     var uid = prefs.getString(_kUidFire) ?? '';
     if (uid.trim().isEmpty) {
       const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-      final rnd = Random();
+      final rnd = Random.secure();
       final suffix = List.generate(6, (_) => chars[rnd.nextInt(chars.length)]).join();
       uid = 'bt_${DateTime.now().millisecondsSinceEpoch}_$suffix';
       await prefs.setString(_kUidFire, uid);
